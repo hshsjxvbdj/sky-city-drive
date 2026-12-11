@@ -2145,6 +2145,7 @@ ArrowRight: 'right', d: 'right', D: 'right',
 };
 window.addEventListener('keydown', function (e) {
 var k = e.key;
+if (window.TicketGate && window.TicketGate.locked()) return;   // 잠금 중에는 조작 금지
 if (k === 'e' || k === 'E' || k === 'f' || k === 'F') {
 if (mode === 'walk') enterCar(); else exitCar();
 e.preventDefault(); return;
@@ -2509,6 +2510,8 @@ var elapsed = 0;
 function frame() {
 requestAnimationFrame(frame);
 var dt = Math.min(clock.getDelta(), 0.05);
+/* 이용권 잠금 중에는 화면만 그대로 그리고 게임은 멈춘다 */
+if (window.TicketGate && window.TicketGate.locked()) { renderer.render(scene, camera); return; }
 elapsed += dt;
 if (mode === 'walk') {
 updateWalk(dt);

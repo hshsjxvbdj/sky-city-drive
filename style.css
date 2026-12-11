@@ -115,3 +115,35 @@ background:linear-gradient(165deg,#8fe4ff,#3fb6ec);color:#053246;border-color:#e
 }
 #fatal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;
 background:#eaf9ff;color:#0d3a52;font-size:14px;line-height:1.6;z-index:99;}
+/* ---------- 🎟️ 이용권 코드 잠금 ---------- */
+#ticketBar{position:fixed;right:calc(8px + env(safe-area-inset-right,0px));top:calc(66px + env(safe-area-inset-top,0px));
+z-index:40;display:none;align-items:center;gap:5px;padding:5px 13px;border-radius:999px;
+font-size:12px;font-weight:900;letter-spacing:.3px;color:#78350f;white-space:nowrap;
+background:linear-gradient(180deg,#fde68a,#fbbf24);border:1.5px solid #fcd34d;
+box-shadow:0 6px 16px rgba(18,86,128,.22);pointer-events:none;}
+body.has-ticket #ticketBar{display:flex;}
+body.locked #hud{display:none !important;}
+#ticketGate{position:fixed;inset:0;z-index:95;display:flex;align-items:center;justify-content:center;padding:18px;
+background:linear-gradient(160deg,rgba(96,182,224,.55) 0%,rgba(168,222,246,.65) 46%,rgba(214,240,255,.78) 100%);
+-webkit-backdrop-filter:blur(9px) saturate(1.15);backdrop-filter:blur(9px) saturate(1.15);}
+#ticketGate.hidden{display:none;}
+.tg-card{width:100%;max-width:372px;padding:24px 22px 20px;text-align:center;
+background:rgba(255,255,255,.88);border:2px solid rgba(255,255,255,.95);border-radius:26px;
+box-shadow:0 26px 70px rgba(6,60,90,.34),inset 0 1px 0 rgba(255,255,255,.95);}
+.tg-ticket{font-size:42px;line-height:1;margin-bottom:8px;filter:drop-shadow(0 6px 12px rgba(10,80,120,.22));}
+.tg-card h2{margin:0 0 8px;font-size:20px;letter-spacing:-.7px;color:#0b3d5c;}
+.tg-lead{margin:0 0 12px;font-size:12.5px;line-height:1.65;font-weight:700;color:#2f6d88;}
+.tg-lock{font-size:11.5px;color:#37809c;font-weight:800;margin:0 0 6px;}
+.tg-today{font-size:11.5px;color:#0e7490;font-weight:800;margin:0 0 10px;min-height:15px;}
+.tg-input{width:100%;padding:13px 14px;border-radius:14px;border:2px solid #cfeaf7;
+font-family:inherit;font-weight:900;font-size:16px;text-align:center;letter-spacing:1.2px;
+color:#0b4a6f;background:#f6fcff;text-transform:uppercase;}
+.tg-input:focus{outline:none;border-color:#38bdf8;background:#fff;}
+.tg-msg{min-height:18px;margin:8px 0 0;font-size:11.5px;font-weight:800;line-height:1.5;color:#b91c1c;}
+.tg-go{width:100%;margin-top:6px;padding:13px;border:none;border-radius:14px;font-family:inherit;
+font-size:14px;font-weight:900;color:#fff;cursor:pointer;pointer-events:auto;
+background:linear-gradient(180deg,#67d3f7,#22a9dd);box-shadow:0 6px 16px rgba(20,140,190,.35);}
+.tg-go:active{transform:scale(.97);}
+.tg-link{display:inline-block;margin-top:12px;font-size:12px;font-weight:800;color:#0e7490;
+text-decoration:none;border-bottom:1px dashed #7dd3fc;padding-bottom:1px;}
+.tg-note{margin:10px 0 0;font-size:11px;line-height:1.6;font-weight:600;color:#6b93a8;}

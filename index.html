@@ -42,6 +42,241 @@
 </div>
 </div>
 <div id="fatal"></div>
+<div id="ticketBar">🎟️ 남은 시간 <b id="ticketLeft">--:--</b></div>
+<div id="ticketGate">
+<div class="tg-card">
+<div class="tg-ticket">🎟️</div>
+<h2>🚗 도시 주행 입장하기</h2>
+<p class="tg-lead">스머프 영어 퀴즈에서 받은 이용권 코드를 입력하면 놀이할 수 있어요!</p>
+<div class="tg-lock">🔒 이용권 코드가 있어야 문이 열려요</div>
+<p class="tg-today" id="ticketToday"></p>
+<input id="ticketInput" class="tg-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MC-20-261211-K7P2-8A1F" maxlength="24">
+<p class="tg-msg" id="ticketMsg"></p>
+<button class="tg-go" id="ticketGo" type="button">이용권으로 입장하기</button>
+<a class="tg-link" href="https://roblox-smurf-quest.pages.dev/" target="_blank" rel="noopener">🎓 영어 퀴즈에서 코드 받으러 가기</a>
+<p class="tg-note">코드 1장은 한 번만, 하루 2장(서우 1·서아 1)까지 등록할 수 있어요. 발급한 날과 다음 날 23:59까지만 쓸 수 있고, 남은 시간이 끝나면 다시 잠겨요.</p>
+</div>
+</div>
+<script>
+/* ============================================================
+🎟️ 이용권 코드 잠금
+영어 퀴즈(roblox-smurf-quest) · 블록크래프트 guard.js 와 같은 규칙
+· 형식: MC-{분}-{YYMMDD}-{랜덤4}-{체크섬4}
+· 체크섬 = FNV-1a("분:YYMMDD:랜덤4:SALT") → base36 대문자 4자리
+· 유효기간: 발급일 당일 ~ 다음 날 23:59(KST)
+· 등록: KST 하루 최대 2장(서우 1·서아 1), 쓴 코드는 다시 못 씀
+============================================================ */
+(function () {
+'use strict';
+var SALT = 'BLOCKCRAFT_2026_KIDS';
+var MINS = [5, 10, 15, 20, 25, 30, 45, 60];
+var MAX_PER_DAY = 2;
+var KST_MS = 9 * 60 * 60 * 1000;
+var K_END = 'skycitydrive_ticket_end_v1';
+var K_USED = 'skycitydrive_ticket_used_v1';
+var K_DAY = 'skycitydrive_ticket_day_v1';
+var FORMAT_HINT = '코드 모양을 확인해 주세요 (예: MC-20-261211-K7P2-8A1F)';
+var gateEl = document.getElementById('ticketGate');
+var inputEl = document.getElementById('ticketInput');
+var msgEl = document.getElementById('ticketMsg');
+var todayEl = document.getElementById('ticketToday');
+var barEl = document.getElementById('ticketBar');
+var leftEl = document.getElementById('ticketLeft');
+var ticketEnd = 0;
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function kstDate(ms) { return new Date((ms == null ? Date.now() : ms) + KST_MS); }
+function kstYmd(ms) {
+var t = kstDate(ms);
+return String(t.getUTCFullYear()).slice(-2) + pad2(t.getUTCMonth() + 1) + pad2(t.getUTCDate());
+}
+function todayKey(ms) {
+var t = kstDate(ms);
+return t.getUTCFullYear() + '-' + pad2(t.getUTCMonth() + 1) + '-' + pad2(t.getUTCDate());
+}
+function ymdDay(ymd) {
+var s = String(ymd == null ? '' : ymd);
+if (!/^\d{6}$/.test(s)) return null;
+var yy = parseInt(s.slice(0, 2), 10), mm = parseInt(s.slice(2, 4), 10), dd = parseInt(s.slice(4, 6), 10);
+var dt = new Date(Date.UTC(2000 + yy, mm - 1, dd));
+if (dt.getUTCFullYear() !== 2000 + yy || dt.getUTCMonth() !== mm - 1 || dt.getUTCDate() !== dd) return null;
+return Math.floor(dt.getTime() / 86400000);
+}
+// 0 = 발급 당일, 1 = 다음 날, 2 이상 = 만료, 음수 = 미래 날짜
+function dayAge(ymd) {
+var n = ymdDay(ymd), t = ymdDay(kstYmd());
+if (n === null || t === null) return null;
+return t - n;
+}
+function checksum(minutes, ymd, rand4) {
+var input = String(minutes) + ':' + String(ymd) + ':' + String(rand4).toUpperCase() + ':' + SALT;
+var h = 0x811c9dc5;
+for (var i = 0; i < input.length; i++) {
+h ^= input.charCodeAt(i);
+h = Math.imul(h, 0x01000193);
+}
+return ((h >>> 0).toString(36).toUpperCase() + '0000').slice(0, 4);
+}
+function normalize(raw) {
+var s = String(raw == null ? '' : raw)
+.replace(/[\u200B-\u200D\uFEFF]/g, '').trim().toUpperCase()
+.replace(/[–—−‐]/g, '-').replace(/\s+/g, '');
+if (s.indexOf('-') === -1) {
+var mn = s.match(/^MC(\d{1,2})(\d{6})([A-Z0-9]{4})([A-Z0-9]{4})$/);
+if (mn) s = 'MC-' + mn[1] + '-' + mn[2] + '-' + mn[3] + '-' + mn[4];
+else {
+var mo = s.match(/^MC(\d{1,3})([A-Z0-9]{4})([A-Z0-9]{4})$/);
+if (mo) s = 'MC-' + mo[1] + '-' + mo[2] + '-' + mo[3];
+}
+}
+return s;
+}
+var LEGACY_RE = /^MC-(\d{1,3})-([A-Z0-9]{4})-([A-Z0-9]{4})$/;
+var NEW_RE = /^MC-(\d{1,3})-(\d{6})-([A-Z0-9]{4})-([A-Z0-9]{4})$/;
+function usedList() {
+try { return JSON.parse(localStorage.getItem(K_USED) || '[]') || []; } catch (e) { return []; }
+}
+function markUsed(code) {
+try {
+var l = usedList();
+l.push(code);
+if (l.length > 200) l = l.slice(-200);
+localStorage.setItem(K_USED, JSON.stringify(l));
+} catch (e) {}
+}
+function dayState() {
+try {
+var o = JSON.parse(localStorage.getItem(K_DAY) || 'null');
+if (!o || typeof o !== 'object') return { day: '', count: 0 };
+return { day: typeof o.day === 'string' ? o.day : '', count: Math.max(0, parseInt(o.count, 10) || 0) };
+} catch (e) { return { day: '', count: 0 }; }
+}
+function countToday() {
+var st = dayState();
+return st.day === todayKey() ? st.count : 0;
+}
+function bumpToday() {
+var k = todayKey(), st = dayState();
+if (st.day !== k) st = { day: k, count: 0 };
+st.count += 1;
+try { localStorage.setItem(K_DAY, JSON.stringify(st)); } catch (e) {}
+}
+function todayText() { return '오늘 등록 ' + countToday() + '/' + MAX_PER_DAY + '회'; }
+function parse(raw) {
+var code = normalize(raw);
+if (!code) return { ok: false, reason: 'empty', msg: '이용권 코드를 입력해 주세요' };
+if (LEGACY_RE.test(code)) {
+return { ok: false, reason: 'legacy', msg: '예전 이용권이에요(유효기간 없음). 영어 퀴즈에서 새 코드를 받아 주세요!' };
+}
+var m = code.match(NEW_RE);
+if (!m) return { ok: false, reason: 'format', msg: FORMAT_HINT };
+var mins = parseInt(m[1], 10);
+if (MINS.indexOf(mins) === -1) return { ok: false, reason: 'minutes', msg: '이용권 시간이 올바르지 않아요' };
+var ymd = m[2], rand = m[3], hash = m[4];
+if (ymdDay(ymd) === null) return { ok: false, reason: 'format', msg: FORMAT_HINT };
+if (checksum(mins, ymd, rand) !== hash) {
+return { ok: false, reason: 'checksum', msg: '코드가 맞지 않아요. 한 글자씩 다시 확인해 주세요' };
+}
+var age = dayAge(ymd);
+if (age === null || age < 0) {
+return { ok: false, reason: 'notyet', msg: '아직 쓸 수 없는 코드예요. 발급일을 확인해 주세요' };
+}
+if (age > 1) {
+return { ok: false, reason: 'expired', msg: '이용권 유효기간이 지났어요. 발급한 날과 다음 날 23:59까지만 쓸 수 있어요' };
+}
+return { ok: true, code: code, minutes: mins, ymd: ymd };
+}
+function check(raw) {
+var p = parse(raw);
+if (!p.ok) return p;
+if (usedList().indexOf(p.code) !== -1) {
+return { ok: false, reason: 'used', msg: '이미 사용한 코드예요. 새 코드를 받아 주세요!' };
+}
+if (countToday() >= MAX_PER_DAY) {
+return { ok: false, reason: 'dailyLimit', msg: '오늘 이용권 등록 횟수(하루 2회: 서우 1회·서아 1회)를 모두 사용했어요!' };
+}
+return { ok: true, code: p.code, minutes: p.minutes };
+}
+function showGate(reason) {
+if (!gateEl) return;
+gateEl.classList.remove('hidden');
+document.body.classList.add('locked');
+document.body.classList.remove('has-ticket');
+if (todayEl) todayEl.textContent = '🎟️ ' + todayText();
+if (msgEl) {
+msgEl.textContent = reason === 'timeup' ? '⏳ 이용권 시간이 끝났어요. 새 코드를 넣어 주세요!' : '';
+msgEl.style.color = '#b91c1c';
+}
+if (inputEl) inputEl.value = '';
+setTimeout(function () { try { if (inputEl) inputEl.focus(); } catch (e) {} }, 120);
+}
+function hideGate() {
+if (!gateEl) return;
+gateEl.classList.add('hidden');
+document.body.classList.remove('locked');
+}
+function start(minutes) {
+var now = Date.now();
+var base = (ticketEnd && ticketEnd > now) ? ticketEnd : now;
+ticketEnd = base + minutes * 60000;
+try { localStorage.setItem(K_END, String(ticketEnd)); } catch (e) {}
+tick();
+}
+function tick() {
+var ms = ticketEnd - Date.now();
+if (ms <= 0) {
+if (ticketEnd) {
+ticketEnd = 0;
+try { localStorage.removeItem(K_END); } catch (e) {}
+showGate('timeup');
+}
+document.body.classList.remove('has-ticket');
+return;
+}
+document.body.classList.add('has-ticket');
+var s = Math.ceil(ms / 1000), mm = Math.floor(s / 60), ss = s % 60;
+if (leftEl) leftEl.textContent = pad2(mm) + ':' + pad2(ss);
+if (todayEl && gateEl && !gateEl.classList.contains('hidden')) todayEl.textContent = '🎟️ ' + todayText();
+}
+function submit() {
+var res = check(inputEl ? inputEl.value : '');
+if (!res.ok) {
+if (msgEl) { msgEl.textContent = '⚠️ ' + res.msg; msgEl.style.color = '#b91c1c'; }
+if (inputEl) { inputEl.value = ''; try { inputEl.focus(); } catch (e) {} }
+if (navigator.vibrate) { try { navigator.vibrate(28); } catch (e) {} }
+return res;
+}
+markUsed(res.code);
+bumpToday();
+start(res.minutes);
+hideGate();
+if (msgEl) msgEl.textContent = '';
+return res;
+}
+var goBtn = document.getElementById('ticketGo');
+if (goBtn) goBtn.addEventListener('click', submit);
+if (inputEl) {
+inputEl.addEventListener('keydown', function (e) {
+if (e.key === 'Enter') { e.preventDefault(); submit(); }
+e.stopPropagation();
+});
+inputEl.addEventListener('input', function () { inputEl.value = inputEl.value.toUpperCase(); });
+}
+try {
+var saved = parseInt(localStorage.getItem(K_END) || '0', 10);
+if (saved && saved > Date.now()) ticketEnd = saved;
+} catch (e) {}
+if (ticketEnd > Date.now()) { hideGate(); tick(); } else { showGate(); }
+setInterval(tick, 250);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+window.TicketGate = {
+locked: function () { return !!(gateEl && !gateEl.classList.contains('hidden')); },
+state: function () { return { locked: this.locked(), left: Math.max(0, ticketEnd - Date.now()), today: countToday() }; },
+submit: submit,
+check: check,
+showGate: showGate
+};
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="game.js"></script>
 </body>
